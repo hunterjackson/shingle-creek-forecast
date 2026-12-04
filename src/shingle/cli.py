@@ -73,6 +73,7 @@ def main(argv: list[str] | None = None) -> None:
             ee_df = asyncio.run(gridmet_ee.fetch(var, gridmet.cells_from_columns(cached.columns), start, end))
             r = gridmet_ee.compare(cached, ee_df)
             print(var, r)
+            print(ee_df.tail(5).agg(["count", "mean"], axis=1).to_string())  # cells with data, mean mm, last days
             bad |= not (r["overlap_days"] > 0 and r["missing_cells"] == 0 and r["max_abs_diff"] <= 0.1)
         raise SystemExit(1 if bad else 0)
     elif args.cmd == "score":
