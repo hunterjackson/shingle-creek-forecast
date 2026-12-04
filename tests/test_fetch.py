@@ -366,3 +366,69 @@ def test_fetch_history_still_fails_when_gridmet_is_down_and_nothing_is_cached(tm
     monkeypatch.setattr(gridmet, "fetch", down)
     with pytest.raises(httpx.ConnectError):
         asyncio.run(fetch.fetch_history(tmp_path, today="2020-01-10", start="2020-01-01"))
+
+
+def test_fetch_iv_history_between_revisions_refetches_hours_missing_a_column(tmp_path, monkeypatch):
+    # 12-04: USGS posted stage before discharge; asking only from the last stored hour never picked up the
+    # discharge that arrived later, the issue day's discharge stayed NaN and the whole forecast came out null.
+    calls = []
+    late_q = {"on": False}
+
+    async def fake_iv(site, start, end=None, client=None):
+        calls.append(start)
+        idx = pd.date_range(pd.Timestamp(start).tz_localize(None), pd.Timestamp(end).tz_localize(None), freq="1h", tz="UTC", name="time")[:-1]
+        df = pd.DataFrame({"discharge_cfs": 100.0, "stage_ft": 55.0}, index=idx)
+        if not late_q["on"]:
+            df.loc[df.index >= pd.Timestamp("2023-03-10T06:00Z"), "discharge_cfs"] = float("nan")
+        return df
+
+    monkeypatch.setattr(usgs, "fetch_iv", fake_iv)
+    every, t0 = pd.Timedelta(hours=20), pd.Timestamp("2023-03-10T13:00Z")
+
+    def run(today, hours_later):
+        asyncio.run(fetch.fetch_iv_history(tmp_path, sites=("A",), start="2023-03-01", today=today, revise_every=every, now=t0 + pd.Timedelta(hours=hours_later)))
+
+    run("2023-03-10T13:00", 0)
+    late_q["on"] = True
+    run("2023-03-10T16:00", 3)
+    assert calls[-1] == "2023-03-10T06:00Z"  # first hour missing a column, not the last stored hour
+    stored = pd.read_parquet(tmp_path / "usgs_iv_A.parquet")
+    assert stored["discharge_cfs"].notna().all()
+
+
+def test_fetch_iv_history_looks_back_at_most_overlap_days_for_missing_columns(tmp_path, monkeypatch):
+    calls = []
+
+    async def fake_iv(site, start, end=None, client=None):
+        calls.append(start)
+        idx = pd.date_range(pd.Timestamp(start).tz_localize(None), pd.Timestamp(end).tz_localize(None), freq="1h", tz="UTC", name="time")[:-1]
+        return pd.DataFrame({"discharge_cfs": float("nan"), "stage_ft": 55.0}, index=idx)  # discharge gauge broken
+
+    monkeypatch.setattr(usgs, "fetch_iv", fake_iv)
+    every, t0 = pd.Timedelta(hours=20), pd.Timestamp("2023-03-10T13:00Z")
+    for today, h in (("2023-03-10T13:00", 0), ("2023-03-10T16:00", 3)):
+        asyncio.run(fetch.fetch_iv_history(tmp_path, sites=("A",), start="2023-03-01", today=today, revise_every=every, now=t0 + pd.Timedelta(hours=h)))
+    assert calls[-1] == "2023-03-07T00:00Z"
+
+
+def test_fetch_iv_history_refills_a_gap_in_the_middle(tmp_path, monkeypatch):
+    # The real 12-04 case: discharge missing 12-03 ~15Z..12-04 09Z, present again from 10Z; the newest hour is
+    # complete, so starting from the last complete hour skipped the hole.
+    calls = []
+    late_q = {"on": False}
+
+    async def fake_iv(site, start, end=None, client=None):
+        calls.append(start)
+        idx = pd.date_range(pd.Timestamp(start).tz_localize(None), pd.Timestamp(end).tz_localize(None), freq="1h", tz="UTC", name="time")[:-1]
+        df = pd.DataFrame({"discharge_cfs": 100.0, "stage_ft": 55.0}, index=idx)
+        if not late_q["on"]:
+            df.loc[(df.index >= pd.Timestamp("2023-03-09T15:00Z")) & (df.index < pd.Timestamp("2023-03-10T10:00Z")), "discharge_cfs"] = float("nan")
+        return df
+
+    monkeypatch.setattr(usgs, "fetch_iv", fake_iv)
+    every, t0 = pd.Timedelta(hours=20), pd.Timestamp("2023-03-10T13:00Z")
+    asyncio.run(fetch.fetch_iv_history(tmp_path, sites=("A",), start="2023-03-01", today="2023-03-10T13:00", revise_every=every, now=t0))
+    late_q["on"] = True
+    asyncio.run(fetch.fetch_iv_history(tmp_path, sites=("A",), start="2023-03-01", today="2023-03-10T16:00", revise_every=every, now=t0 + pd.Timedelta(hours=3)))
+    assert calls[-1] == "2023-03-09T15:00Z"
+    assert pd.read_parquet(tmp_path / "usgs_iv_A.parquet")["discharge_cfs"].notna().all()

@@ -59,12 +59,25 @@ def _jsonable(d: dict) -> dict:
     return {k: conv(v) for k, v in d.items()}
 
 
+def missing_inputs(h: dict, day: pd.Timestamp) -> list[str]:
+    """Names of daily inputs that are NaN on `day` (for the empty-forecast error)."""
+    out = []
+    for key in ("gauge", "upstream", "lakes", "pr", "pet"):
+        df = h.get(key)
+        if isinstance(df, pd.DataFrame):
+            row = df.reindex([day]).iloc[0]
+            out += [f"{key}.{c}" for c in row.index[row.isna()]][:5]
+    return out
+
+
 def forecast_doc(art: train.Artifact, hist: dict, raw: pd.DataFrame, src: pd.DataFrame, radar_cells, issue_day, out_path,
                  current: tuple[float, pd.Timestamp], radar_scale: float | None = None) -> dict:
     day = pd.Timestamp(issue_day).normalize()
     scale = radar_scale if radar_scale is not None else art.meta.get("radar_scale", 1.0)
     h = live.prepare_history(hist, day, radar_cells, scale, art.pet_clim)
     fc = train.predict(art, h, raw, src, day)
+    if fc["p50"].isna().all():  # never publish an empty forecast over the last good one
+        raise RuntimeError(f"forecast for issue day {day.date()} is empty; inputs missing that day: {missing_inputs(h, day)}")
     rain = forecast_rain(art, hist["cells"], raw, src, day)
     meta = {"train_end": art.train_end, "live_fill": _jsonable(h["live_fill"]), "gefs_issued": bool(day in raw.index)}
     return output.write_json(out_path, fc, current_stage=current[0], current_time=current[1], issue_day=day, rain_mm=rain, meta=meta)

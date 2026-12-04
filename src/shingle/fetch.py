@@ -187,8 +187,8 @@ async def fetch_mrms_history(data_dir: Path, start: str | None = None, today: st
 
 def load_mrms(data_dir: Path, hour: int = 5) -> pd.DataFrame:
     parts = sorted(_mrms_dir(data_dir, hour).glob("*.parquet"))
-    df = pd.concat([pd.read_parquet(p) for p in parts]).sort_index()
-    df = df[~df.index.duplicated(keep="last")]
+    df = pd.concat([pd.read_parquet(p) for p in parts])
+    df = df[~df.index.duplicated(keep="last")].sort_index()
     df.index.name = "date"
     return df
 
@@ -205,7 +205,7 @@ async def fetch_iv_history(
     First run pulls year by year from `start`; later runs re-fetch from the last
     stored day minus `overlap_days` (provisional values get revised). With
     `revise_every` set, that revision pass runs at most that often; in between,
-    only readings from the last stored hour on are asked for. Each year
+    readings are asked for from the earliest recent hour missing a column (else the last stored hour). Each year
     is written to disk as soon as it arrives (requests retry temporary failures
     themselves), so an interrupted pull resumes where it stopped. Sites download
     at the same time.
@@ -223,12 +223,21 @@ async def fetch_iv_history(
         elif revising:
             s = stored.index.max().tz_localize(None).normalize() - pd.Timedelta(days=overlap_days)
         else:
-            s = stored.index.max().tz_localize(None).floor("h")  # its hourly mean may have been partial
+            # From the earliest recent hour missing any column (or the last hour, whose mean may have been
+            # partial): USGS can post stage hours before discharge, and those late values must be asked for
+            # again. Look back at most overlap_days, so a column that stays missing (broken sensor) doesn't grow
+            # the request.
+            last = stored.index.max().tz_localize(None)
+            floor = last.normalize() - pd.Timedelta(days=overlap_days)
+            recent = stored[stored.index.tz_localize(None) >= floor]
+            gaps = recent.index[recent.isna().any(axis=1)]
+            s = min(last, gaps.min().tz_localize(None) if len(gaps) else last).floor("h")
+            s = max(s, last.normalize() - pd.Timedelta(days=overlap_days))
         while s < end_ts:
             e = min(pd.Timestamp(f"{s.year}-12-31 23:59"), end_ts)
             part = await usgs.fetch_iv(site, s.strftime("%Y-%m-%dT%H:%MZ"), e.strftime("%Y-%m-%dT%H:%MZ"))
-            stored = (pd.concat([stored, part]) if stored is not None else part).sort_index()
-            stored = stored[~stored.index.duplicated(keep="last")]
+            stored = pd.concat([stored, part]) if stored is not None else part
+            stored = stored[~stored.index.duplicated(keep="last")].sort_index()  # dedupe before sorting: sort isn't stable
             stored.to_parquet(path)
             s = pd.Timestamp(f"{s.year + 1}-01-01")
         if revising and revise_every is not None:
@@ -292,5 +301,5 @@ async def fetch_gefs_history(
 
 def load_gefs(data_dir: Path, kind: str = "mean") -> pd.DataFrame:
     parts = sorted((Path(data_dir) / "gefs" / kind).glob("*.parquet"))
-    df = pd.concat([pd.read_parquet(p) for p in parts]).sort_index()
-    return df[~df.index.duplicated(keep="last")]
+    df = pd.concat([pd.read_parquet(p) for p in parts])
+    return df[~df.index.duplicated(keep="last")].sort_index()

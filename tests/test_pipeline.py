@@ -121,3 +121,22 @@ def test_update_today_moves_day_one_toward_the_hours_seen_and_marks_it():
     assert d1["updated"] == {"hours_seen": 23, "issued_p50": 57.0, "through": "2024-10-11T03:00:00+00:00"}
     assert late["forecast"][1] == doc["forecast"][1]
     assert pipeline.update_today(json.loads(json.dumps(doc)), None, hourly, now=pd.Timestamp("2024-10-11 04:40", tz="UTC")) == doc
+
+
+def test_forecast_doc_refuses_to_write_an_all_empty_forecast(world, tmp_path):
+    # 12-04: the issue day's discharge was missing, every p50 came out null and that was published over the
+    # last good forecast. Raise instead (the workflow retries, and the site keeps the previous forecast).
+    import pytest
+
+    hist, raw, src, art = world
+    issue = hist["gauge"].index[3 * 365 + 30]
+    h = {k: (v.loc[:issue] if isinstance(v, pd.DataFrame) and k != "cells" else v) for k, v in hist.items()}
+    h["gauge"] = h["gauge"].copy()
+    h["gauge"].loc[issue, "discharge_cfs"] = float("nan")
+    h["iv"] = {}
+    out = tmp_path / "shingle.json"
+    out.write_text("previous")
+    with pytest.raises(RuntimeError, match="discharge_cfs"):
+        pipeline.forecast_doc(art, h, raw, src, radar_cells=None, issue_day=issue, out_path=out,
+                              current=(56.1, pd.Timestamp(issue) + pd.Timedelta(hours=36)))
+    assert out.read_text() == "previous"
