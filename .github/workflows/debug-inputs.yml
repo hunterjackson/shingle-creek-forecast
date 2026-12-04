@@ -1,0 +1,18 @@
+name: Debug inputs (temporary)
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/cache/restore@v6
+        with:
+          path: data
+          key: inputs-${{ github.run_id }}
+          restore-keys: inputs-
+      - uses: actions/upload-artifact@v5
+        with:
+          name: data
+          path: data
+          retention-days: 1
