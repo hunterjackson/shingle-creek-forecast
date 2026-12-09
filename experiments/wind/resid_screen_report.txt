@@ -1,0 +1,77 @@
+=== day 1, current model (anchor + rate of rise), perfect wind for the rest of the day
+day 1: n=5748
+   all              n= 5748  MAE 0.0199 -> 0.0204  (+2.3 %, CI -0.0000..+0.0009)
+   low flow Q<200   n= 3406  MAE 0.0147 -> 0.0130  (-11.2 %, CI -0.0020..-0.0012)
+   low water        n=  224  MAE 0.0157 -> 0.0147  (-6.2 %, CI -0.0028..-0.0004)
+   moving >=0.1 ft  n= 1667  MAE 0.0377 -> 0.0402  (+6.5 %, CI +0.0019..+0.0032)
+   flood >=59       n=   36  MAE 0.0209 -> 0.0257  (+23.2 %, CI +nan..+nan)
+   correction on low-flow days only: all-days MAE 0.0199 -> 0.0190  (-4.9 %, CI -0.0013..-0.0007)
+   r with residual, all days:   {'iss_n': -0.031, 'am_n': -0.009, 'rest_n': 0.064, 'sofar_n': -0.014, 'iss_e': -0.059, 'am_e': -0.143, 'rest_e': -0.158, 'sofar_e': -0.137}
+   r with residual, low flow:   {'iss_n': -0.062, 'am_n': -0.08, 'rest_n': 0.106, 'sofar_n': -0.091, 'iss_e': -0.056, 'am_e': -0.149, 'rest_e': -0.167, 'sofar_e': -0.133}
+=== day 1, only wind already observed at issue
+day 1 (known wind only): n=5748
+   all              n= 5748  MAE 0.0199 -> 0.0208  (+4.1 %, CI +0.0005..+0.0011)
+   low flow Q<200   n= 3406  MAE 0.0147 -> 0.0143  (-2.4 %, CI -0.0006..-0.0002)
+   low water        n=  224  MAE 0.0157 -> 0.0156  (-0.1 %, CI -0.0006..+0.0002)
+   moving >=0.1 ft  n= 1667  MAE 0.0377 -> 0.0395  (+4.5 %, CI +0.0011..+0.0024)
+   flood >=59       n=   36  MAE 0.0209 -> 0.0269  (+28.9 %, CI +nan..+nan)
+   correction on low-flow days only: all-days MAE 0.0199 -> 0.0197  (-1.1 %, CI -0.0004..-0.0001)
+   r with residual, all days:   {'iss_n': -0.031, 'am_n': -0.009, 'sofar_n': -0.014, 'iss_e': -0.059, 'am_e': -0.143, 'sofar_e': -0.137}
+   r with residual, low flow:   {'iss_n': -0.062, 'am_n': -0.08, 'sofar_n': -0.091, 'iss_e': -0.056, 'am_e': -0.149, 'sofar_e': -0.133}
+=== day 3, production OOF, observed rain 1979-2023, perfect wind
+day 3: n=14913
+   all              n=14913  MAE 0.1430 -> 0.1413  (-1.2 %, CI -0.0025..-0.0011)
+   low flow Q<200   n= 9821  MAE 0.0877 -> 0.0833  (-5.0 %, CI -0.0051..-0.0038)
+   low water        n= 1408  MAE 0.1085 -> 0.1075  (-0.9 %, CI -0.0021..+0.0002)
+   moving >=0.1 ft  n= 7704  MAE 0.2246 -> 0.2240  (-0.3 %, CI -0.0016..+0.0003)
+   flood >=59       n=  104  MAE 0.8454 -> 0.8476  (+0.3 %, CI +nan..+nan)
+   correction on low-flow days only: all-days MAE 0.1430 -> 0.1401  (-2.0 %, CI -0.0034..-0.0024)
+   r with residual, all days:   {'tgt_n': 0.053, 'iss_n': -0.057, 'am_n': -0.016, 'tgt_e': 0.023, 'iss_e': -0.038, 'am_e': -0.048}
+   r with residual, low flow:   {'tgt_n': 0.084, 'iss_n': -0.093, 'am_n': -0.035, 'tgt_e': 0.01, 'iss_e': -0.027, 'am_e': -0.072}
+day 3 (known wind only): n=14915
+   all              n=14915  MAE 0.1430 -> 0.1428  (-0.1 %, CI -0.0007..+0.0004)
+   low flow Q<200   n= 9821  MAE 0.0877 -> 0.0858  (-2.1 %, CI -0.0023..-0.0015)
+   low water        n= 1408  MAE 0.1085 -> 0.1075  (-0.9 %, CI -0.0022..+0.0001)
+   moving >=0.1 ft  n= 7706  MAE 0.2245 -> 0.2247  (+0.1 %, CI -0.0006..+0.0009)
+   flood >=59       n=  104  MAE 0.8454 -> 0.8433  (-0.2 %, CI +nan..+nan)
+   correction on low-flow days only: all-days MAE 0.1430 -> 0.1418  (-0.9 %, CI -0.0015..-0.0009)
+   r with residual, all days:   {'iss_n': -0.057, 'am_n': -0.016, 'iss_e': -0.038, 'am_e': -0.048}
+   r with residual, low flow:   {'iss_n': -0.093, 'am_n': -0.035, 'iss_e': -0.027, 'am_e': -0.072}
+=== day 5, production OOF, observed rain 1979-2023, perfect wind
+day 5: n=14876
+   all              n=14876  MAE 0.1995 -> 0.1987  (-0.4 %, CI -0.0017..-0.0000)
+   low flow Q<200   n= 9796  MAE 0.1304 -> 0.1272  (-2.5 %, CI -0.0039..-0.0025)
+   low water        n= 1406  MAE 0.1573 -> 0.1575  (+0.1 %, CI -0.0016..+0.0017)
+   moving >=0.1 ft  n= 9300  MAE 0.2727 -> 0.2730  (+0.1 %, CI -0.0008..+0.0013)
+   flood >=59       n=  102  MAE 1.1820 -> 1.1708  (-0.9 %, CI +nan..+nan)
+   correction on low-flow days only: all-days MAE 0.1995 -> 0.1974  (-1.1 %, CI -0.0026..-0.0016)
+   r with residual, all days:   {'tgt_n': 0.045, 'iss_n': -0.047, 'am_n': -0.018, 'tgt_e': 0.012, 'iss_e': -0.019, 'am_e': -0.032}
+   r with residual, low flow:   {'tgt_n': 0.055, 'iss_n': -0.073, 'am_n': -0.041, 'tgt_e': 0.007, 'iss_e': -0.018, 'am_e': -0.047}
+day 5 (known wind only): n=14880
+   all              n=14880  MAE 0.1995 -> 0.2000  (+0.3 %, CI -0.0002..+0.0012)
+   low flow Q<200   n= 9796  MAE 0.1304 -> 0.1293  (-0.8 %, CI -0.0016..-0.0006)
+   low water        n= 1406  MAE 0.1573 -> 0.1573  (+0.0 %, CI -0.0017..+0.0013)
+   moving >=0.1 ft  n= 9304  MAE 0.2726 -> 0.2736  (+0.4 %, CI +0.0000..+0.0019)
+   flood >=59       n=  102  MAE 1.1820 -> 1.1676  (-1.2 %, CI +nan..+nan)
+   correction on low-flow days only: all-days MAE 0.1995 -> 0.1988  (-0.4 %, CI -0.0011..-0.0004)
+   r with residual, all days:   {'iss_n': -0.047, 'am_n': -0.018, 'iss_e': -0.019, 'am_e': -0.032}
+   r with residual, low flow:   {'iss_n': -0.073, 'am_n': -0.041, 'iss_e': -0.018, 'am_e': -0.047}
+=== day 7, production OOF, observed rain 1979-2023, perfect wind
+day 7: n=14838
+   all              n=14838  MAE 0.2338 -> 0.2338  (+0.0 %, CI -0.0010..+0.0010)
+   low flow Q<200   n= 9773  MAE 0.1644 -> 0.1617  (-1.7 %, CI -0.0034..-0.0020)
+   low water        n= 1404  MAE 0.1982 -> 0.1990  (+0.4 %, CI -0.0011..+0.0028)
+   moving >=0.1 ft  n=10318  MAE 0.2960 -> 0.2968  (+0.3 %, CI -0.0004..+0.0020)
+   flood >=59       n=  100  MAE 1.3823 -> 1.3747  (-0.6 %, CI +nan..+nan)
+   correction on low-flow days only: all-days MAE 0.2338 -> 0.2320  (-0.8 %, CI -0.0022..-0.0013)
+   r with residual, all days:   {'tgt_n': 0.034, 'iss_n': -0.035, 'am_n': -0.012, 'tgt_e': 0.003, 'iss_e': -0.019, 'am_e': -0.031}
+   r with residual, low flow:   {'tgt_n': 0.053, 'iss_n': -0.046, 'am_n': -0.03, 'tgt_e': -0.001, 'iss_e': -0.004, 'am_e': -0.03}
+day 7 (known wind only): n=14844
+   all              n=14844  MAE 0.2337 -> 0.2350  (+0.5 %, CI +0.0004..+0.0021)
+   low flow Q<200   n= 9773  MAE 0.1644 -> 0.1637  (-0.4 %, CI -0.0011..-0.0002)
+   low water        n= 1404  MAE 0.1982 -> 0.1989  (+0.3 %, CI -0.0011..+0.0021)
+   moving >=0.1 ft  n=10324  MAE 0.2958 -> 0.2974  (+0.5 %, CI +0.0004..+0.0026)
+   flood >=59       n=  100  MAE 1.3823 -> 1.3715  (-0.8 %, CI +nan..+nan)
+   correction on low-flow days only: all-days MAE 0.2337 -> 0.2333  (-0.2 %, CI -0.0008..-0.0001)
+   r with residual, all days:   {'iss_n': -0.035, 'am_n': -0.012, 'iss_e': -0.019, 'am_e': -0.031}
+   r with residual, low flow:   {'iss_n': -0.046, 'am_n': -0.03, 'iss_e': -0.004, 'am_e': -0.03}

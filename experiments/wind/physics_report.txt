@@ -1,0 +1,36 @@
+daily stress sd (m/s)^2: {'sx': 9.11, 'sy': 7.58}  mean speed 2.81
+
+TOHOW (west shore) minus S61_H (outlet), all days: n=8570  sd(dy)=0.058 ft  R2=0.791  r=0.890
+  response 6.97 x 1e-3 ft per (m/s)^2, largest when wind blows toward 346 deg
+  sd of wind-explained change 0.051 ft; 95th pct |explained| 0.107 ft
+  5-year blocks (start, n, 1e-3 ft per (m/s)^2, bearing): [(2000, 1654, 7.91, 341), (2005, 1826, 7.42, 347), (2010, 1805, 6.37, 346), (2015, 1824, 6.71, 346), (2020, 1461, 6.17, 352)]
+
+Campbell minus S61_H, low-flow days (Q < 200 cfs): n=9976  sd(dy)=0.074 ft  R2=0.314  r=0.561
+  response 5.34 x 1e-3 ft per (m/s)^2, largest when wind blows toward 347 deg
+  sd of wind-explained change 0.041 ft; 95th pct |explained| 0.089 ft
+  5-year blocks (start, n, 1e-3 ft per (m/s)^2, bearing): [(1975, 272, 4.33, 358), (1980, 1307, 5.59, 348), (1985, 1232, 5.01, 344), (1990, 1090, 4.98, 348), (1995, 1068, 5.1, 347), (2000, 1046, 5.66, 350), (2005, 1130, 5.91, 346), (2010, 1101, 5.31, 344), (2015, 994, 5.64, 347), (2020, 736, 5.28, 345)]
+
+Campbell minus S61_H, Q 200-400 cfs: n=2612  sd(dy)=0.145 ft  R2=-0.005  r=0.178
+  response 4.07 x 1e-3 ft per (m/s)^2, largest when wind blows toward 350 deg
+  sd of wind-explained change 0.027 ft; 95th pct |explained| 0.062 ft
+  5-year blocks (start, n, 1e-3 ft per (m/s)^2, bearing): [(1975, 33, 8.61, 4), (1980, 226, 5.36, 341), (1985, 194, 5.73, 1), (1990, 238, 2.34, 55), (1995, 166, 6.95, 358), (2000, 257, 6.27, 323), (2005, 347, 4.73, 341), (2010, 398, 2.97, 4), (2015, 378, 2.14, 345), (2020, 375, 3.25, 338)]
+
+Campbell minus S61_H, Q >= 400 cfs: n=1832  sd(dy)=0.289 ft  R2=-0.100  r=0.035
+  response 2.23 x 1e-3 ft per (m/s)^2, largest when wind blows toward 11 deg
+  sd of wind-explained change 0.017 ft; 95th pct |explained| 0.033 ft
+  5-year blocks (start, n, 1e-3 ft per (m/s)^2, bearing): [(1975, 34, 4.66, 167), (1980, 127, 4.98, 125), (1985, 122, 3.85, 134), (1990, 179, 5.89, 2), (1995, 190, 1.0, 357), (2000, 278, 3.9, 23), (2005, 207, 6.88, 353), (2010, 157, 4.68, 112), (2015, 302, 3.17, 294), (2020, 236, 6.15, 313)]
+
+Campbell stage alone, low-flow days: n=9983  sd(dy)=0.073 ft  R2=0.034  r=0.220
+  response 1.96 x 1e-3 ft per (m/s)^2, largest when wind blows toward 7 deg
+  sd of wind-explained change 0.016 ft; 95th pct |explained| 0.035 ft
+  5-year blocks (start, n, 1e-3 ft per (m/s)^2, bearing): [(1975, 272, 2.32, 87), (1980, 1307, 2.14, 9), (1985, 1231, 1.81, 2), (1990, 1091, 1.96, 12), (1995, 1068, 2.02, 9), (2000, 1045, 1.76, 14), (2005, 1130, 2.34, 356), (2010, 1109, 1.95, 356), (2015, 994, 2.31, 3), (2020, 736, 1.92, 2)]
+
+S61_H alone, low-flow days: n=10444  sd(dy)=0.044 ft  R2=0.346  r=0.609
+  response 3.56 x 1e-3 ft per (m/s)^2, largest when wind blows toward 156 deg
+  sd of wind-explained change 0.027 ft; 95th pct |explained| 0.057 ft
+  5-year blocks (start, n, 1e-3 ft per (m/s)^2, bearing): [(1975, 272, 4.88, 150), (1980, 1324, 3.67, 155), (1985, 1382, 3.47, 154), (1990, 1197, 3.27, 153), (1995, 1204, 3.28, 154), (2000, 1087, 4.09, 159), (2005, 1137, 3.64, 159), (2010, 1109, 3.37, 157), (2015, 994, 3.48, 157), (2020, 738, 3.48, 156)]
+
+Campbell minus TOHOW, low-flow days: n=4842  sd(dy)=0.053 ft  R2=0.034  r=0.189
+  response 1.35 x 1e-3 ft per (m/s)^2, largest when wind blows toward 165 deg
+  sd of wind-explained change 0.010 ft; 95th pct |explained| 0.021 ft
+  5-year blocks (start, n, 1e-3 ft per (m/s)^2, bearing): [(2000, 873, 2.52, 153), (2005, 1130, 1.3, 173), (2010, 1109, 0.75, 177), (2015, 994, 1.26, 159), (2020, 736, 1.35, 168)]

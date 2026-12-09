@@ -467,3 +467,82 @@ Nothing beats the ensemble-mean file; the smoother (more members) the rain input
 observed rain + per-lead scale already use the mean well, and member noise only hurts. GR4J member-averaging helps
 Ian's flood days but costs low water 13–28 %. **Ruled out; members 11–30 not fetched.** Ian crests unchanged (±0.05 ft)
 except per-member mean, which lowers h6–7 crests by 0.6–1.4 ft (worse).
+
+## 2026-12-09 — screens of ideas not tried before (`experiments/ideas/`, `experiments/wind/`)
+Checked against this log, the three test plans and the project review first; none of these had been run. All on
+data ≤ 2023 (out-of-fold, or forecast-mode OOF 2020-10..2023); the test period was not used. **Nothing in production
+changed.** Each script writes a `*_report.txt` next to it.
+
+**1. Update days 2–7 during the day from the gauge (`refresh_screen.py`) — clear gain, not built.**
+Only day 1 is updated today (`nowcast.py`). T6 tried refreshing days 2–7 with new *rain* information and found
+nothing; the gauge readings that arrive after issue were never used. A two-coefficient linear update (today's mean so
+far against the issued day-1 forecast; the level now against the issued path), fitted leave-one-year-out, forecast mode:
+
+| MAE change vs the frozen 13:30Z forecast | 11:30 am | 2:30 pm | 5:30 pm | 8:30 pm | 11:30 pm EST |
+|---|---|---|---|---|---|
+| day 2 (0.099 ft frozen; next morning's issue 0.019) | +1 % | −7 % | −18 % | −31 % | −49 % |
+| day 3 (0.155) | +1 % | −4 % | −7 % | −13 % | −21 % |
+| day 4 (0.213) | −1 % | −5 % | −6 % | −9 % | −12 % |
+| day 5 (0.252) | −2 % | −5 % | −5 % | −6 % | −8 % |
+| day 7 (0.328) | −2 % | −3 % | −2 % | −3 % | −3 % |
+
+90 % CIs exclude 0 from 2:30 pm on at every horizon. Same picture on the long sample (perfect-rain OOF 2007-10..2023):
+day 3 −4 / −7 / −11 / −16 %, day 5 −3…−4.5 %, day 7 −1.5…−2 %. A linear rule is the floor; a model re-issued at each run
+would do better. The scored (logged) forecast would stay the 13:30Z issue, as for day 1.
+
+**2. Anchor day 2 (and half of day 3) on the issue reading (`l1_anchor_screen.py`) — clear gain, not built.**
+The day-1 fix (tree on target − issue reading, trained on 2007+ days only, absolute-error loss) was never tried beyond
+day 1; the review only tried the three-number linear correction there. Perfect-rain OOF, 5,783 days 2007-10..2023:
+
+| vs production blend | day 2 all | flood (36 d) | low water | day 3 all | flood | low water |
+|---|---|---|---|---|---|---|
+| anchored tree (L1) alone | **−10.4 %** (CI −0.013..−0.007 ft) | −21 % | −16 % | −3.3 % | +11 % | −7 % |
+| 0.5 anchored (L1) + 0.5 production blend | −10.0 % | −13 % | −13 % | **−5.6 %** (CI −0.010..−0.006) | +1 % | −10 % |
+| anchored tree with squared error, alone | −1.7 % (n.s.) | −32 % | +7 % | +3.2 % | −19 % | +18 % |
+
+As at day 1, the absolute-error loss is what makes it work on ordinary days. Still needs the forecast-mode check
+(issued GEFS) before building; rain matters little at day 2 (.095 issued vs .081 perfect on test).
+
+**3. Absolute-error (L1) loss for the existing trees (`l1_anchor_screen.py`) — small, with the known flood trade-off.**
+Stage 1 of the model test plan searched tree settings but never the objective. OOF 1979–2023, vs production:
+L1 everywhere −2.4 / −1.8 / −2.8 / −2.6 % at days 2 / 3 / 5 / 7 (all CIs exclude 0), low water −7…−12 %, **flood days
++6…+9 % worse**. L1 for the stage model only: −2.4 / −1.7 / −2.2 / −2.5 %, low water −5…−8 %, floods +1…+5 % worse.
+Huber sits between. Below the plan's 5 % bar and worse on floods: not adopted.
+
+**4. Wind tilting Lake Toho (`experiments/wind/`) — real physics, small forecast value.**
+ERA5 hourly 10 m wind at the lake (Open-Meteo archive), stress proxy |U|·u, |U|·v on EST days.
+- West-shore gauge TOHOW minus the outlet gauge S61_H, day-to-day change: wind explains **79 %** of the variance
+  (r .89), 0.0070 ft per (m/s)², largest when the wind blows toward 346° (along the lake, outlet → north-west);
+  the same coefficient and bearing in every 5-year block since 2000. Theory for a 2 m deep, 17 km lake: ~0.0044.
+- The model's lake input (S61_H) on low-flow days: wind explains 35 % of its day-to-day change (sd 0.027 ft, 95th
+  percentile 0.057 ft). Campbell itself at low flow: only 3 % (0.0020 ft per (m/s)², sd 0.016 ft); the two ends move
+  in opposite directions. Campbell tracks TOHOW more closely than S61_H (sd of day-to-day difference 0.053 vs 0.074 ft).
+- Forecast value, linear correction with a **perfect** wind forecast, applied on low-flow days (Q < 200 cfs): day 1
+  (current anchored model) 0.0199 → 0.0190 ft, **−4.9 %** (−11 % on low-flow days); days 3 / 5 / 7 −2.0 / −1.1 / −0.8 %.
+  With only the wind already observed at issue: −1.1 % at day 1, < 1 % later. A ceiling of ~0.001 ft at day 1 does not
+  justify a new live input now. Noted for later: day 1 is otherwise at the gauge's 0.01 ft resolution.
+
+**5. Radar's view of rain already fallen (`radar_past_screen.py`) — nothing robust (third negative for radar).**
+MRMS basin mean and basin thirds vs the gridMET model cell, on days with ≥ 5 mm in the 24 h before issue (214 days,
+forecast mode). Correlations with day-2..4 residuals look large (.24–.44) but are Ian: without it, |r| ≤ .12 for the
+amounts and +.11 / +.16 / +.25 for (basin − cell) at days 2 / 3 / 4; a leave-one-year-out correction makes MAE 3–13 %
+worse. Side fact: forecasts after a wet day average 0.08–0.14 ft too low at days 2–4 (mean; the median is ~0 at day 2).
+
+**6. Season-dependent GEFS rain scale (`scale_season.py`, `scale_season_fc.py`) — rejected.**
+The observed/forecast ratio at leads 4–7 is 1.0–1.3 in October–May and 1.6–2.1 in June–September (leave-one-year-out
+fits), the same ordering in each of 2021–23. Two ratios per lead instead of one, forecast mode: days 4–7 +0.4 / −0.5 / −1.1 / −3.4 % (no CI
+excludes 0), low water **+5…+16 % worse**, Ian's flood days 0…−11 %. Does not fix the low-water cost noted in T4.
+
+**7. Forecast revisions and yesterday's miss (`revision_screen.py`) — nothing to exploit.**
+The error of today's day-h forecast is not predictable from its revision against yesterday's day-(h+1) forecast
+(corrected MAE within ±0.7 %), nor from yesterday's day-1 miss (+0.1…+2.7 % worse). So averaging consecutive issues
+or carrying the last error forward would not help.
+
+**Side fact.** The basin polygon from NLDI (NHDPlus) covers 282.8 km²; the USGS drainage area used for GR4J's units is
+466.2 km² (180 mi², consistent with the water balance: runoff ratio 0.29). 39 % of the gauged area lies outside the
+polygon that defines "in basin" for rain weighting. No effect with gridMET (cells are near-identical); it would
+matter for any spatial rain input, and may be why the radar selection picked "outside" western regions (R3/R11).
+
+**Untested, listed for later.** The ECMWF *ensemble* was never screened (only the single high-resolution run, 73 days).
+The TIGGE archive holds ECMWF, NCEP and other centres' ensembles since 2006, free after registration, with server-side
+cropping and a 48-hour delay, so a long backtest is possible. It can only help days 3–7.
