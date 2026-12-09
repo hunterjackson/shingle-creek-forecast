@@ -562,3 +562,40 @@ the 5 % bar; a candidate for a correctness fix at a retrain, since it costs one 
 **Untested, listed for later.** The ECMWF *ensemble* was never screened (only the single high-resolution run, 73 days).
 The TIGGE archive holds ECMWF, NCEP and other centres' ensembles since 2006, free after registration, with server-side
 cropping and a 48-hour delay, so a long backtest is possible. It can only help days 3–7.
+
+## 2026-12-09 — day-2 plan built and tested: drainage area (A), anchored days 2–3 (B), same-day updates (C)
+
+Plan: `docs/day2_plan.md`. Scripts and reports in `experiments/ideas/` (`anchor_fc`, `refresh_fc`, `day2_final`).
+Forecast-mode harness rebuilt first (`experiments/model_test/fc.py`, v2 caches): the old `fc_data.pkl` predated the
+midnight–8 am mean and hourly rate-of-rise inputs, so `fc_prod.parquet` was not current production (and a first
+anchor run trained on 0 rows). Current production in forecast mode 2020-10..2023: days 1–7 0.019 / 0.098 / 0.152 /
+0.204 / 0.245 / 0.281 / 0.320 ft.
+
+**Validation (forecast mode 2020-10..2023, out of fold by year), against current production:**
+- A, GR4J on 282.8 km²: days 1–7 −0.2 / −1.7 / +0.3 / −1.6 / −1.7 / +0.2 / +0.4 % (days 4–5 significant).
+- B on top of A. B1 (day 2 anchor alone, day 3 half): day 2 −11.2 %, day 3 −4.0 %. B2 (both half): day 2 −10.4 %,
+  day 3 −4.0 %. Flood days (14, Ian) day 2 −30 / −26 %; low water −4 / −5 %; coverage proxy 78–79 %. Both passed;
+  day-2 MAE within 1 %, so the plan's rule took B2.
+- C on top of A + B2, first version (shrink = ratio of error spreads, days 2–7): day 2 −11.6 % at 5:30 pm, but day 7
+  at 11:30 pm +1.1 % (significant) and updated coverage 75–77 % at days 2–3 → failed. A 2 % minimum-gain rule and a
+  5–95 % spread ratio did not fix it. Adopted fix: the shrink is the smallest that keeps the issued band's coverage on
+  out-of-fold updated errors (the errors are heavy-tailed), and days 2–6 only. Rerun: day 2 −0.5 / −4.5 / −11.6 /
+  −24.2 / −43.6 / −60.5 / −66.5 % at 11:30 am … 5:30 am EST; nothing significantly worse; coverage 77.8–80.7 %.
+  (This fix was chosen after seeing the 2020–23 result.)
+
+**Test period, one look (`day2_final.py`, committed before it ran), 2024-01-01..2026-11-26, 1,061 issue days,
+models fit ≤ 2023:** A + B2 vs production, days 1–7 +0.1 / **−1.1** / +0.8 / −2.2 / −0.2 / +0.7 / −0.1 % (only day 4
+significant). B's day-2 gain did not carry over. Milton's 6 flood days: day 2 +18 %, day 3 +8 %. Low water day 5
+**+4.8 %** (CI 0.0004…0.0132 ft) and day 6 +1.6 %, both significant; days 4–7 differ only by A. C on that candidate:
+day 2 **−9.2 %** at 5:30 pm and **−23 %** at 8:30 pm against its own issued forecast (CIs exclude 0), day 3 −2.1 /
+−6.4 %, days 4–6 −0.1…−2.6 %; updated coverage 78–79 %.
+
+**Decision.** The combined configuration fails the adoption rule (low water clearly worse at day 5; flood days 2–3
+worse). **A and B are not adopted** (code kept: `config.GR4J_AREA_KM2` back at 466.2, `spec.ANCHOR_WEIGHTS = {1: 1.0}`).
+**C is adopted on its own**, on the production forecast: it is the only part that held on the test period. Checked on
+current production first (`refresh_fc.py prod`, 2020–23, no further test look): day 2 −5.2 / −17.1 / −29.9 / −48.1 /
+−63.1 / −67.8 % at 2:30 pm … 5:30 am EST; day 3 −3.3 … −28.3 %; days 4–6 −2 … −15 % at the evening runs; nothing
+significantly worse; flood days better. Day 2 coverage 78–79 %. Day 3 stays at 76–77 %, but the issued day-3 band
+already covers 76.4 % on this proxy, and the update keeps that. Lesson: the 2020–23 gain of the day-2 anchor (B)
+shrank from 10 % to 1 % on new years. One validation window, however carefully used, can mislead; the test look was
+worth having.

@@ -168,7 +168,7 @@ def test_gr4j_uses_the_configured_effective_area(trained):
     from shingle import config
 
     _, _, _, art = trained
-    assert art.gr4j.area == config.GR4J_AREA_KM2 == 282.8
+    assert art.gr4j.area == config.GR4J_AREA_KM2 == 466.2
 
 
 def test_oof_training_fits_the_update_for_later_days(trained_oof):

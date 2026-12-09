@@ -2,7 +2,8 @@
 A + B in forecast mode (issued GEFS, 2020-10..2023). The coefficients are fitted leaving the held year out (as
 train.train would, on the other years' out-of-fold forecasts) and applied to the held year at every rerun time.
 
-Usage: refresh_fc.py B1|B2|none   (which day 2/3 candidate from anchor_fc.py the forecasts start from)
+Usage: refresh_fc.py B1|B2|none|prod   (which day 2/3 candidate from anchor_fc.py the forecasts start from; prod =
+current production, after A and B failed the test-period check, experiments/ideas/day2_final_report.txt)
 
 Gate, against the frozen (issued) forecast:
     1. day 2 at the 5:30 pm EST run (22:30Z, latest hour C = 21) >= 10 % better, 90 % interval excluding zero
@@ -27,11 +28,12 @@ from shingle.evaluate import BinnedConformal  # noqa: E402
 
 MT = os.path.join(HERE, "..", "model_test")
 RUNS = {15: "11:30 am", 18: "2:30 pm", 21: "5:30 pm", 24: "8:30 pm", 27: "11:30 pm", 30: "2:30 am", 33: "5:30 am"}
-W = {"B1": (1.0, 0.5), "B2": (0.5, 0.5), "none": (0.0, 0.0)}
+W = {"B1": (1.0, 0.5), "B2": (0.5, 0.5), "none": (0.0, 0.0), "prod": (0.0, 0.0)}
 
 
 def candidate(name: str) -> pd.DataFrame:
-    p = pd.read_parquet(os.path.join(MT, "fc_prod_v2_282.8.parquet"))
+    """'prod' = current production (GR4J 466.2, no day 2-3 anchors); the others are on top of A (282.8)."""
+    p = pd.read_parquet(os.path.join(MT, "fc_prod_v2_466.2.parquet" if name == "prod" else "fc_prod_v2_282.8.parquet"))
     a = pd.read_parquet(os.path.join(HERE, "anchor_fc.parquet")).reindex(p.index)
     w2, w3 = W[name]
     p["h2"] = (w2 * a["a2"] + (1 - w2) * p["h2"]).fillna(p["h2"])
@@ -117,6 +119,6 @@ if __name__ == "__main__":
                 r["shrink"] = float(k[ok].mean())
             rows.append(r)
     out = pd.DataFrame(rows).sort_values(["day", "C"])
-    text = f"forecasts: A + {name}; coefficients fitted leaving the held year out\n" + out.round(4).to_string(index=False)
+    text = f"forecasts: {'production' if name == 'prod' else 'A + ' + name}; coefficients fitted leaving the held year out\n" + out.round(4).to_string(index=False)
     open(os.path.join(HERE, f"refresh_fc_{name}_report.txt"), "w").write(text + "\n")
     print(text)

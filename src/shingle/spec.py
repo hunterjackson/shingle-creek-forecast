@@ -5,8 +5,9 @@ Blend (0.5/0.5 per horizon) of
   * RatingHybrid: LightGBM flow + Toho forecasts -> floodplain CombinedRating, residual carry
 Day 1 is replaced, wherever the morning reading exists, by MorningAnchor: LightGBM (L1) on day-1 mean minus the
 issue reading, stage features + morning readings + the midnight-8 am mean (docs/project_review.md, idea 1).
-Days 2 and 3 are half that model refit for their horizon, half the blend (docs/day2_plan.md B, candidate B2:
-forecast mode 2020-23 day 2 -10 %, day 3 -4 %, experiments/ideas/anchor_fc_report.txt).
+Days 2-3 can be anchored the same way (ANCHOR_WEIGHTS); tried as docs/day2_plan.md B (half anchor, half blend):
+2020-23 forecast mode day 2 -10 %, but on the test period only -1.1 % (not significant) and Milton's flood days
+worse, so production anchors day 1 only (experiments/ideas/anchor_fc_report.txt, day2_final_report.txt).
 Morning (issue-time) readings only for h <= 3 and allowed missing (exist from 2007).
 """
 
@@ -23,7 +24,7 @@ AM_FLOW = ["log_q_am_d", "log_q_up_am_d"]
 AM_STAGE = AM_FLOW + ["stage_am_d"]
 SLOPES = ["stage_slope6", "stage_slope12", "up_slope6", "up_slope12"]
 DAY1_EXTRA = ["stage_sofar_d"] + SLOPES  # rate of rise: -2.4 % at day 1 (experiments/improve/i4_report.txt)
-ANCHOR_WEIGHTS = {1: 1.0, 2: 0.5, 3: 0.5}  # day h = w * MorningAnchor(h) + (1 - w) * blend
+ANCHOR_WEIGHTS = {1: 1.0}  # day h = w * MorningAnchor(h) + (1 - w) * blend
 GR4J = ["gr4j_logq", "gr4j_dH", "gr4j_s", "gr4j_r"]
 
 

@@ -1,6 +1,9 @@
 # Plan: drainage area, anchored day 2, same-day updates for days 2–7
 
-Written 2026-12-09. Nothing here is built yet. Evidence for each item is in `shingle_findings.md` (2026-12-09) and
+Written 2026-12-09. **Outcome (same day): built and tested; only C adopted.** A and B passed their 2020–23 gates
+but failed the one test-period look (B's day-2 gain fell from 10 % to 1 %; A made low water worse at days 5–6); C
+needed a coverage-keeping shrink and a day 2–6 limit, then held on the test period too. Details in
+`shingle_findings.md` (2026-12-09, "day-2 plan built and tested"). Evidence for each item is in `shingle_findings.md` (2026-12-09) and
 `experiments/ideas/`. Rules as before: failing test first, then code; decisions on out-of-fold 1979–2023 and
 forecast-mode 2020-10..2023 only; the 2024+ period gets one look, for one frozen candidate, at the end.
 

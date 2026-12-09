@@ -49,3 +49,13 @@ When each cache last did its revision pass is kept in `data/<file>.parquet.meta.
 ## Output (`out/shingle.json`)
 `current` (latest 15-min stage + flood category), `flood_stages` (59/60/61/62 ft), `forecast` (7 rows of
 date, p10/p50/p90, category of p50 and p90, bias-scaled basin rain in mm), `model` (train_end, what was filled).
+
+## Updates through the day
+
+`pipeline.update_today` (every rerun after the 13:30Z issue) moves day 1 from the hours of the target day seen so far
+(`nowcast.apply`) and, for artifacts trained since 2026-12-09, days 2–6 from the surprise against the issued day 1
+and the issued path (`nowcast.apply_ahead`, coefficients in `art.meta["nowcast"]["ahead"]`). Any updated row carries
+`updated = {hours_seen, issued_p50, through}` in `forecast.json`; `hours_seen` counts hours since midnight EST of
+day 1 and runs past 24 after midnight. The forecast log keeps the issued values; `p50_eve` is filled once by the
+first run with 20+ hours (01:30Z = 8:30 pm EST) and scored as `eve_mae` (with `eve_issued_mae` on the same days).
+

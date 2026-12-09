@@ -51,9 +51,11 @@ def test_stage_model_gets_rate_of_rise_at_every_horizon_allowed_missing():
     assert not set(spec.SLOPES) & set(m.b.flow.feature_names(2))  # flow model unchanged (worse floods/low water)
 
 
-def test_days_two_and_three_half_anchored_on_the_morning_reading():
+def test_anchor_weights_configure_which_days_are_anchored(monkeypatch):
     from shingle.models import anchor
 
+    assert spec.ANCHOR_WEIGHTS == {1: 1.0}  # days 2-3 anchors failed the test-period check
+    monkeypatch.setattr(spec, "ANCHOR_WEIGHTS", {1: 1.0, 2: 0.5, 3: 0.5})
     m = spec.build_model(horizons=(1, 2, 3, 4))
 
     assert set(m.anchors) == {1, 2, 3}
