@@ -73,7 +73,7 @@ def ahead_world(seed=0):
 
 def test_fit_ahead_moves_later_days_more_as_the_day_goes_on_and_leaves_perfect_ones_alone():
     s, daily, preds = ahead_world()
-    na = nowcast.fit_ahead(preds, s, daily)
+    na = nowcast.fit_ahead(preds, s, daily, hs=range(2, 8))
     G = nowcast.hours_wide(s, 33).reindex(preds.index)
 
     def mae(h, cut):
@@ -112,3 +112,25 @@ def test_seen_hours_runs_past_the_target_day_when_asked():
 
     assert len(nowcast.seen_hours(s, pd.Timestamp("2024-10-09"), now)) == 24
     assert len(nowcast.seen_hours(s, pd.Timestamp("2024-10-09"), now, max_hours=40)) == 29  # 05Z on the 10th .. 09Z on the 11th
+
+
+def test_shrink_keeps_the_band_coverage_when_band_offsets_are_given():
+    s, daily, preds = ahead_world()
+    idx = preds.index
+    lo = pd.DataFrame({f"h{h}": -0.06 * h ** 0.5 for h in range(2, 8)}, index=idx)
+    hi = -lo
+    na = nowcast.fit_ahead(preds, s, daily, hs=(2, 3), offsets=(lo, hi))
+    G = nowcast.hours_wide(s, 33).reindex(idx)
+
+    for h in (2, 3):
+        y = daily.shift(-h).reindex(idx)
+        before = ((y - preds[f"h{h}"] >= lo[f"h{h}"]) & (y - preds[f"h{h}"] <= hi[f"h{h}"])).mean()
+        out = [nowcast.apply_ahead(na, h, preds.loc[d, f"h{h}"] + lo.loc[d, f"h{h}"], preds.loc[d, f"h{h}"], preds.loc[d, f"h{h}"] + hi.loc[d, f"h{h}"],
+                                   preds.loc[d, "h1"], preds.loc[d, "h2"], G.loc[d, list(range(5, 25))].to_numpy()) for d in idx]
+        inside = np.mean([(y[d] >= o[0]) & (y[d] <= o[2]) for o, d in zip(out, idx) if o and not np.isnan(y[d])])
+        assert abs(inside - before) < 0.03
+        assert na["h"][h]["shrink"][na["cut"].index(24)] < 1.0
+
+
+def test_days_updated_through_the_day_stop_at_day_six():
+    assert nowcast.AHEAD_DAYS == (2, 3, 4, 5, 6)

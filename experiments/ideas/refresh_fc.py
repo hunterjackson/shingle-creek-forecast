@@ -9,7 +9,9 @@ Gate, against the frozen (issued) forecast:
     2. no day and run time significantly worse; flood days (>= 59 ft) not worse at days 2-3
     3. coverage of the updated range within 77-83 % at days 2-3
 Bands: the leave-one-year-out binned conformal proxy of anchor_fc.py, shifted with the update and scaled by its
-shrink factor. Test period (2024+) not used.
+shrink factor. The shrink is fitted to keep those bands' coverage (nowcast._match_coverage), and days 2-6 only
+(nowcast.AHEAD_DAYS), after the first run (spread-ratio shrink, days 2-7) failed gates 2 and 3; that report is kept
+as refresh_fc_B2_spread_report.txt. Test period (2024+) not used.
 """
 import os
 import sys
@@ -73,14 +75,15 @@ if __name__ == "__main__":
     stage = fc.state()["data"]["stage"]
     hourly = fetch.load_history("data")["iv"]["gauge"]["stage_ft"]
     P = candidate(name)
-    hs = (2, 3, 4, 5, 6, 7)
+    hs = nowcast.AHEAD_DAYS
     G = nowcast.hours_wide(hourly, max(RUNS)).reindex(P.index)
+    B = bands(P, stage, hs)
+    offsets = tuple(pd.DataFrame({f"h{h}": B[h][i] for h in hs}) for i in (0, 1))
     fits = {}
     for yr in fc.YEARS:
         tr = P.index[P.index.year != yr]
-        fits[yr] = nowcast.fit_ahead(P.loc[tr], hourly, stage, hs=hs)
+        fits[yr] = nowcast.fit_ahead(P.loc[tr], hourly, stage, hs=hs, offsets=offsets)
         print("fitted without", yr, flush=True)
-    B = bands(P, stage, hs)
     rows = []
     for C, clock in RUNS.items():
         g = G[list(range(nowcast.FIRST, C + 1))]

@@ -138,14 +138,17 @@ def train(
         _set_bands(model, preds_fc, d_fc, fc_idx)
         if 1 in horizons and (hist.get("iv") or {}).get("gauge") is not None:
             nc = nowcast.fit(preds_fc["h1"], hist["iv"]["gauge"]["stage_ft"], data["stage"])
-            if 2 in horizons:  # days 2-7 updated through the day (docs/day2_plan.md C)
-                nc["ahead"] = nowcast.fit_ahead(preds_fc, hist["iv"]["gauge"]["stage_ft"], data["stage"])
         learned = [h for h in horizons if h >= LEARNED_BANDS_FROM_H]
         scaled = [h for h in horizons if h >= LEARNED_BANDS_FROM_H or h <= WET_BANDS_MAX_H]
         pre = tr[tr < pd.Timestamp(fcst_start)]
         if scaled and len(pre):
             sms = _set_learned_bands(model, data, tr, pre, d_fc, fc_idx, preds_fc, scaled, scale_block_years, gap_days, learned)
             _set_wet_bands(model, sms, d_fc, fc_idx, preds_fc, weights)
+        if nc is not None and 2 in horizons:  # days 2-6 updated through the day (docs/day2_plan.md C)
+            band = model.predict(d_fc, fc_idx)
+            lo = pd.DataFrame({f"h{h}": band[f"h{h}_p10"] - band[f"h{h}_p50"] for h in horizons})
+            hi = pd.DataFrame({f"h{h}": band[f"h{h}_p90"] - band[f"h{h}_p50"] for h in horizons})
+            nc["ahead"] = nowcast.fit_ahead(preds_fc, hist["iv"]["gauge"]["stage_ft"], data["stage"], offsets=(lo, hi))
     else:
         model.calibrate(d_fc, fc_idx)
 

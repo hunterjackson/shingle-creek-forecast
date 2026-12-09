@@ -18,6 +18,9 @@ day-h forecast moves by b1 * f1 + b2 * f2, where
          the middle of their days)
 b1, b2 and a band shrink factor per day h and C are fitted on the forecast-mode out-of-fold forecasts; where the
 update does not beat the frozen forecast out of fold (leave one year out), they are 0 / 0 / 1 and nothing moves.
+Given the issued band's offsets, the shrink is the smallest that keeps the band's coverage on the out-of-fold
+updated errors (shrinking by the ratio of error spreads left days 2-3 at 75-77 %; these errors are heavy-tailed).
+Days 2-6 only: day 7 gained 0-2 % and was once significantly worse (experiments/ideas/refresh_fc_B2_report.txt).
 """
 
 from __future__ import annotations
@@ -31,6 +34,7 @@ NS = tuple(range(ISSUE_HOURS + 1, 24))
 CUTS_AHEAD = tuple(range(FIRST + ISSUE_HOURS, 36))
 DAY1_MID = FIRST + 12  # the issued day-1 value sits at the middle of day 1 (17Z)
 MIN_ROWS = 100
+AHEAD_DAYS = (2, 3, 4, 5, 6)
 
 
 def hours_wide(hourly: pd.Series, kmax: int) -> pd.DataFrame:
@@ -127,7 +131,16 @@ def _spread(r) -> float:
     return float(np.quantile(r, 0.9) - np.quantile(r, 0.1))
 
 
-def _fit_one(X: np.ndarray, e: np.ndarray, years: np.ndarray) -> tuple[float, float, float]:
+def _match_coverage(e: np.ndarray, r: np.ndarray, lo: np.ndarray, hi: np.ndarray) -> float:
+    """Smallest k in (0, 1] with errors r inside k * [lo, hi] at least as often as errors e inside [lo, hi]."""
+    target = np.mean((e >= lo) & (e <= hi))
+    for k in np.linspace(0.05, 1.0, 96):
+        if np.mean((r >= k * lo) & (r <= k * hi)) >= target:
+            return float(k)
+    return 1.0
+
+
+def _fit_one(X: np.ndarray, e: np.ndarray, years: np.ndarray, lo=None, hi=None) -> tuple[float, float, float]:
     """(b1, b2, shrink): least squares (no intercept), kept only if it beats the frozen forecast leaving one year out."""
     if len(e) < MIN_ROWS or len(set(years)) < 2:
         return 0.0, 0.0, 1.0
@@ -139,13 +152,15 @@ def _fit_one(X: np.ndarray, e: np.ndarray, years: np.ndarray) -> tuple[float, fl
     if np.abs(e - fix).mean() >= np.abs(e).mean():
         return 0.0, 0.0, 1.0
     b, *_ = np.linalg.lstsq(X, e, rcond=None)
-    return float(b[0]), float(b[1]), min(1.0, _spread(e - fix) / _spread(e))
+    k = _match_coverage(e, e - fix, lo, hi) if lo is not None else min(1.0, _spread(e - fix) / _spread(e))
+    return float(b[0]), float(b[1]), k
 
 
-def fit_ahead(preds: pd.DataFrame, hourly: pd.Series, stage: pd.Series, hs=None, cuts=CUTS_AHEAD) -> dict:
+def fit_ahead(preds: pd.DataFrame, hourly: pd.Series, stage: pd.Series, hs=None, cuts=CUTS_AHEAD, offsets=None) -> dict:
     """{"cut": [C...], "h": {h: {"b1": [...], "b2": [...], "shrink": [...]}}} from frozen forecasts preds (columns
-    h1..hK, issue-day index), the hourly record and the daily stage."""
-    hs = list(hs) if hs is not None else sorted(int(c[1:]) for c in preds.columns if c != "h1")
+    h1..hK, issue-day index), the hourly record and the daily stage. offsets = (lo, hi): frames (columns h{h}) of
+    the issued band's p10 - p50 and p90 - p50, for the coverage-keeping shrink."""
+    hs = list(hs) if hs is not None else [h for h in AHEAD_DAYS if f"h{h}" in preds.columns]
     cuts = list(cuts)
     G = hours_wide(hourly, max(cuts))
     base = preds.dropna(subset=["h1", "h2"]).index.intersection(G.index)
@@ -160,7 +175,12 @@ def fit_ahead(preds: pd.DataFrame, hourly: pd.Series, stage: pd.Series, hs=None,
         for h in hs:
             e = (stage.shift(-h).reindex(ix) - preds.loc[ix, f"h{h}"]).to_numpy()
             m = np.isfinite(e) & np.isfinite(X).all(axis=1)
-            b1, b2, k = _fit_one(X[m], e[m], ix[m].year.to_numpy())
+            lo = hi = None
+            if offsets is not None:
+                lo, hi = (o[f"h{h}"].reindex(ix).to_numpy() for o in offsets)
+                m &= np.isfinite(lo) & np.isfinite(hi)
+                lo, hi = lo[m], hi[m]
+            b1, b2, k = _fit_one(X[m], e[m], ix[m].year.to_numpy(), lo, hi)
             out["h"][h]["b1"].append(b1)
             out["h"][h]["b2"].append(b2)
             out["h"][h]["shrink"].append(k)
