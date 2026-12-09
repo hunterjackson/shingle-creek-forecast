@@ -49,3 +49,16 @@ def test_stage_model_gets_rate_of_rise_at_every_horizon_allowed_missing():
         assert set(spec.SLOPES) <= set(m.a.feature_names(h))
     assert set(spec.SLOPES) <= m.a.reg.allow_missing
     assert not set(spec.SLOPES) & set(m.b.flow.feature_names(2))  # flow model unchanged (worse floods/low water)
+
+
+def test_days_two_and_three_half_anchored_on_the_morning_reading():
+    from shingle.models import anchor
+
+    m = spec.build_model(horizons=(1, 2, 3, 4))
+
+    assert set(m.anchors) == {1, 2, 3}
+    assert m.anchors[1][1] == 1.0 and m.anchors[2][1] == 0.5 and m.anchors[3][1] == 0.5
+    for h in (2, 3):
+        a = m.anchors[h][0]
+        assert isinstance(a, anchor.MorningAnchor) and a.h == h and a.features == m.day1.features
+    assert set(spec.build_model(horizons=(2, 5)).anchors) == {2}

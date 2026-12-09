@@ -5,7 +5,10 @@ Point models are out-of-fold by calendar year: for year Y the production spec is
 (7-day gap) on observed rain, then predicts Y's issue days with issued forecasts. The per-lead scale is fitted
 leave-one-year-out too. The test period (2024+) is never touched.
 
-prep() caches: fc_data.pkl (data with gr4j, driver, hist cells, GEFS mean raw/src) and fc_models/{Y}.pkl.
+Caches (v2, 2026-12-09: rebuilt so the data carries the midnight-8 am mean and the hourly rate-of-rise inputs that
+the current spec uses; the v1 files fc_data.pkl / fc_models / fc_prod.parquet predate them):
+fc_data_v2_{area}.pkl (data with gr4j, driver, hist cells, GEFS mean raw/src), fc_models_v2_{area}/{Y}.pkl,
+fc_prod_v2_{area}.parquet. set_area() switches the GR4J area (production 466.2, day2_plan A 282.8).
 """
 from __future__ import annotations
 
@@ -24,27 +27,44 @@ from shingle.models.base import HORIZONS
 START, END = pd.Timestamp("2020-10-01"), pd.Timestamp(config.VAL_END)
 YEARS = (2020, 2021, 2022, 2023)
 SP = mt.SP
-PKL = SP + "fc_data.pkl"
 HS = tuple(HORIZONS)
 _S = None
+AREA = 466.2
+
+
+def set_area(a: float) -> None:
+    global AREA, _S
+    AREA, _S = float(a), None
+
+
+def tag() -> str:
+    return f"v2_{AREA:g}"
+
+
+def pkl() -> str:
+    return SP + f"fc_data_{tag()}.pkl"
+
+
+def models_dir() -> str:
+    return SP + f"fc_models_{tag()}/"
 
 
 def state() -> dict:
     global _S
     if _S is not None:
         return _S
-    if os.path.exists(PKL):
-        _S = pickle.load(open(PKL, "rb"))
+    if os.path.exists(pkl()):
+        _S = pickle.load(open(pkl(), "rb"))
         return _S
     hist = fetch.load_history("data")
     base = dataset.build_data(hist)
     idx = base["stage"].dropna().index
     w = hist["cells"]["basin_frac"][hist["cells"]["basin_frac"] > 0].to_dict()
-    drv = gr4j_driver.GR4JDriver(w, maxiter=100).fit(base, idx[idx <= pd.Timestamp(config.TRAIN_END) - pd.Timedelta(days=7)])
+    drv = gr4j_driver.GR4JDriver(w, area_km2=AREA, maxiter=100).fit(base, idx[idx <= pd.Timestamp(config.TRAIN_END) - pd.Timedelta(days=7)])
     data = dict(base, gr4j=drv.simulate(base))
     raw, src = pipeline.gefs_raw("data")
     _S = {"data": data, "drv": drv, "tgt": hist["cells"][["lat", "lon"]], "raw": raw, "src": src}
-    pickle.dump(_S, open(PKL, "wb"))
+    pickle.dump(_S, open(pkl(), "wb"))
     return _S
 
 
@@ -78,21 +98,26 @@ def _fit_year(y):
     near = ((ix < start) & (ix >= start - pd.Timedelta(days=7))) | ((ix > end) & (ix <= end + pd.Timedelta(days=7)))
     tr = ix[(ix.year != y) & ~near]
     m = spec.build_model(HS).fit(s["data"], tr)
-    pickle.dump(m, open(SP + f"fc_models/{y}.pkl", "wb"))
+    pickle.dump(m, open(models_dir() + f"{y}.pkl", "wb"))
     return y
 
 
 def models() -> dict:
-    os.makedirs(SP + "fc_models", exist_ok=True)
-    todo = [y for y in YEARS if not os.path.exists(SP + f"fc_models/{y}.pkl")]
-    if todo:
+    os.makedirs(models_dir(), exist_ok=True)
+    todo = [y for y in YEARS if not os.path.exists(models_dir() + f"{y}.pkl")]
+    if todo and os.environ.get("FC_SERIAL"):  # forked workers hung (spinning) in model fits on 2026-12-09
+        state()
+        for y in todo:
+            _fit_year(y)
+            print("fitted", y, flush=True)
+    elif todo:
         state()
         import multiprocessing as mp
         from concurrent.futures import ProcessPoolExecutor
 
         with ProcessPoolExecutor(len(todo), mp_context=mp.get_context("fork")) as ex:
             list(ex.map(_fit_year, todo))
-    return {y: pickle.load(open(SP + f"fc_models/{y}.pkl", "rb")) for y in YEARS}
+    return {y: pickle.load(open(models_dir() + f"{y}.pkl", "rb")) for y in YEARS}
 
 
 def predict(raw: pd.DataFrame, scale_by_year: dict, ms: dict, index: pd.DatetimeIndex | None = None, mixed: bool = True) -> pd.DataFrame:
@@ -161,6 +186,8 @@ def boot(pc: pd.DataFrame, pp: pd.DataFrame, n=2000, block=60, seed=0, subset=No
 if __name__ == "__main__":
     import time
 
+    if len(sys.argv) > 1:
+        set_area(float(sys.argv[1]))
     t = time.time()
     s = state()
     print("state", f"{time.time() - t:.0f}s", flush=True)
@@ -168,7 +195,7 @@ if __name__ == "__main__":
     print("models", f"{time.time() - t:.0f}s", flush=True)
     sc = scales()
     p = predict(s["raw"], sc, ms)
-    p.to_parquet(SP + "fc_prod.parquet")
+    p.to_parquet(SP + f"fc_prod_{tag()}.parquet")
     print({k: round(v, 3) for k, v in metrics(p).items()})
     print("scales", {y: {k: round(v, 2) for k, v in d.items()} for y, d in sc.items()})
     print(f"{time.time() - t:.0f}s")
