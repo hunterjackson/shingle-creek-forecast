@@ -17,12 +17,14 @@ fitted on B's forecasts), so they are built and measured in that order and go li
 
 ## A. Drainage area
 
-- `config.GR4J_AREA_KM2 = 282.8` with the reason in a comment; `train.train` passes it to `GR4JDriver`. The driver's own
-  default stays, so nothing else moves.
+- `config.GR4J_AREA_KM2 = 282.8`, labelled in the code as an *effective* area chosen by fit (not the basin's surveyed
+  size); `train.train` passes it to `GR4JDriver`. The driver's own default stays, so nothing else moves.
 - The rain-weighting polygon does not change (same cells; gridMET cells are near-identical).
 - Tests: `train.train` builds its driver with the configured area; an artifact saved with the old area still predicts
   (the area is stored on the pickled driver, so the released model is unaffected until the retrain).
-- No gate: measured already, and it is a correctness fix. Reported again as part of the combined check below.
+- No separate gate: measured already (forecast mode within −3 %..+1 % at every day). It is a tuning choice, not a
+  correction: the water balance favours 466 km² (29 % of rain leaves as flow vs 48 %). Decided 2026-12-09: use 282.8
+  as an effective area. Reported again as part of the combined check below.
 
 ## B. Anchored day 2 and day 3
 

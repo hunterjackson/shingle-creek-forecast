@@ -116,7 +116,7 @@ def train(
     tr = idx[idx <= pd.Timestamp(train_end) - pd.Timedelta(days=gap_days)]
 
     weights = hist["cells"]["basin_frac"][hist["cells"]["basin_frac"] > 0].to_dict()
-    drv = gr4j_driver.GR4JDriver(weights, maxiter=gr4j_maxiter).fit(base_data, tr)
+    drv = gr4j_driver.GR4JDriver(weights, area_km2=config.GR4J_AREA_KM2, maxiter=gr4j_maxiter).fit(base_data, tr)
     data = _with_gr4j(hist, drv)
     model = spec.build_model(horizons).fit(data, tr)
 

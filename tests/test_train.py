@@ -162,3 +162,10 @@ def test_oof_training_fits_the_intraday_update(trained_oof):
 
     assert nc["n"][0] == 9 and nc["n"][-1] == 23
     assert all(0 < k <= 1.0 for k in nc["shrink"]) and nc["shrink"][-1] <= nc["shrink"][0]
+
+
+def test_gr4j_uses_the_configured_effective_area(trained):
+    from shingle import config
+
+    _, _, _, art = trained
+    assert art.gr4j.area == config.GR4J_AREA_KM2 == 282.8
