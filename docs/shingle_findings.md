@@ -538,10 +538,26 @@ The error of today's day-h forecast is not predictable from its revision against
 (corrected MAE within ±0.7 %), nor from yesterday's day-1 miss (+0.1…+2.7 % worse). So averaging consecutive issues
 or carrying the last error forward would not help.
 
-**Side fact.** The basin polygon from NLDI (NHDPlus) covers 282.8 km²; the USGS drainage area used for GR4J's units is
-466.2 km² (180 mi², consistent with the water balance: runoff ratio 0.29). 39 % of the gauged area lies outside the
-polygon that defines "in basin" for rain weighting. No effect with gridMET (cells are near-identical); it would
-matter for any spatial rain input, and may be why the radar selection picked "outside" western regions (R3/R11).
+**Drainage area (`area_screen.py`, `area_fc.py`).** The basin polygon from NLDI (NHDPlus) covers 282.8 km²; GR4J uses the
+USGS drainage area, 466.2 km² (180 mi²), to convert flow to runoff depth. (The first version of this entry said "no
+effect" from the polygon's role in rain weighting alone; the area's role in GR4J was missed.) Recalibrated ≤ 2021:
+
+| GR4J area | x1 / x2 / x3 / x4 | flow NSE cal / val 2022–23 |
+|---|---|---|
+| 466.2 km² (production) | 14.7 / **−10.0 (at bound)** / 674 / 3.29 | .663 / .448 |
+| 375 km² | 18.1 / 0.0 / 656 / 3.31 | .679 / .583 |
+| 282.8 km² | 12.9 / +4.2 / 557 / 3.28 | .681 / **.678** |
+
+With the USGS area GR4J has to discard water (x2 pinned at −10); with the polygon's area it needs none and its
+validation fit improves a lot. **The stage forecast hardly moves**, because the trees on top already correct GR4J's
+bias (as in C1: a better simulator does not give a better forecast):
+- OOF 1979–2023, observed rain, days 1 / 3 / 5 / 7: +0.2 / −0.4 / −1.0 / −0.7 % (days 5, 7 CIs exclude 0); floods
+  +1.8 / −0.2 / −3.7 / +0.6 %; low water up to −3.8 % at day 7.
+- Forecast mode 2020-10..2023, days 2–7: −0.5 / +0.7 / **−3.1** / −1.7 / −0.4 / +0.8 % (only days 4–5 significant);
+  Ian mixed (−11 % at day 4, +7 % at day 5); low water −13 % at day 5. Day 1 (MorningAnchor) does not use GR4J.
+Which area is physically right is open: the USGS figure may include non-contributing land (closed depressions,
+storm-sewer areas draining elsewhere). The fit says the effective contributing area is near 283 km². Not adopted: below
+the 5 % bar; a candidate for a correctness fix at a retrain, since it costs one constant.
 
 **Untested, listed for later.** The ECMWF *ensemble* was never screened (only the single high-resolution run, 73 days).
 The TIGGE archive holds ECMWF, NCEP and other centres' ensembles since 2006, free after registration, with server-side
