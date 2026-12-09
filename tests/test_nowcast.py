@@ -58,3 +58,57 @@ def test_seen_hours_takes_complete_hours_of_the_target_day():
     v = nowcast.seen_hours(s, pd.Timestamp("2024-10-09"), now=pd.Timestamp("2024-10-10 16:35", tz="UTC"))
 
     assert list(v) == [float(h) for h in range(5, 16)]  # 05Z..15Z; the 16Z hour is not complete
+
+
+def ahead_world(seed=0):
+    """Issued day-h forecasts = the 12Z reading (persistence) + noise; later readings reveal where the river went."""
+    s, daily = hourly_world(seed=seed)
+    idx = daily.index[:-8]
+    G = nowcast.hours_table(s).reindex(idx)
+    rng = np.random.default_rng(seed + 1)
+    preds = pd.DataFrame({f"h{h}": G[12] + rng.normal(0, 0.03, len(idx)) for h in range(1, 8)}, index=idx)
+    preds["h7"] = daily.shift(-7).reindex(idx)  # a perfect day-7 forecast: nothing for an update to add
+    return s, daily, preds
+
+
+def test_fit_ahead_moves_later_days_more_as_the_day_goes_on_and_leaves_perfect_ones_alone():
+    s, daily, preds = ahead_world()
+    na = nowcast.fit_ahead(preds, s, daily)
+    G = nowcast.hours_wide(s, 33).reindex(preds.index)
+
+    def mae(h, cut):
+        est = [nowcast.apply_ahead(na, h, 0.0, preds.loc[d, f"h{h}"], 0.0, preds.loc[d, "h1"], preds.loc[d, "h2"],
+                                   G.loc[d, list(range(5, cut + 1))].to_numpy()) for d in preds.index]
+        p = pd.Series([e[1] if e else preds.loc[d, f"h{h}"] for e, d in zip(est, preds.index)], index=preds.index)
+        return (p - daily.shift(-h).reindex(preds.index)).abs().mean()
+
+    frozen = (preds["h2"] - daily.shift(-2).reindex(preds.index)).abs().mean()
+    assert mae(2, 30) < mae(2, 24) < mae(2, 15) < frozen
+    assert mae(3, 24) < (preds["h3"] - daily.shift(-3).reindex(preds.index)).abs().mean()
+    i15, i30 = na["cut"].index(15), na["cut"].index(30)
+    assert na["h"][2]["shrink"][i30] < na["h"][2]["shrink"][i15] <= 1.0
+    assert all(b == 0.0 for b in na["h"][7]["b1"] + na["h"][7]["b2"]) and set(na["h"][7]["shrink"]) == {1.0}
+
+
+def test_apply_ahead_shifts_by_the_surprises_and_scales_the_band():
+    na = {"cut": [13, 33], "h": {2: {"b1": [0.0, 0.0], "b2": [1.0, 1.0], "shrink": [0.5, 0.5]},
+                                 3: {"b1": [0.0, 0.0], "b2": [0.0, 0.0], "shrink": [1.0, 1.0]}}}
+    seen = np.full(17, 56.0)  # 05Z..21Z, flat at 56.0; latest hour 21Z = 4.5 h past the middle of day 1
+    p1, p2 = 55.0, 55.24  # issued path: 55.0 at mid day 1 rising 0.24 ft/day
+
+    lo, mid, hi = nowcast.apply_ahead(na, 2, 54.0, 55.5, 57.0, p1, p2, seen)
+
+    path = p1 + (21 + 0.5 - 17) / 24 * (p2 - p1)
+    assert mid == pytest.approx(55.5 + 56.0 - path)
+    assert (hi - lo) == pytest.approx(0.5 * 3.0)
+    assert nowcast.apply_ahead(na, 3, 54.0, 55.5, 57.0, p1, p2, seen) is None  # zero coefficients: left alone
+    assert nowcast.apply_ahead(na, 2, 54.0, 55.5, 57.0, p1, p2, seen[:8]) is None  # issue run
+
+
+def test_seen_hours_runs_past_the_target_day_when_asked():
+    t = pd.date_range("2024-10-10 00:00", "2024-10-11 12:00", freq="1h", tz="UTC")
+    s = pd.Series(np.arange(len(t), dtype=float), index=t)
+    now = pd.Timestamp("2024-10-11 10:35", tz="UTC")
+
+    assert len(nowcast.seen_hours(s, pd.Timestamp("2024-10-09"), now)) == 24
+    assert len(nowcast.seen_hours(s, pd.Timestamp("2024-10-09"), now, max_hours=40)) == 29  # 05Z on the 10th .. 09Z on the 11th

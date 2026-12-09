@@ -169,3 +169,11 @@ def test_gr4j_uses_the_configured_effective_area(trained):
 
     _, _, _, art = trained
     assert art.gr4j.area == config.GR4J_AREA_KM2 == 282.8
+
+
+def test_oof_training_fits_the_update_for_later_days(trained_oof):
+    _, _, _, art = trained_oof
+    na = art.meta["nowcast"]["ahead"]
+
+    assert set(na["h"]) == {h for h in H if h >= 2}
+    assert all(len(v) == len(na["cut"]) for co in na["h"].values() for v in co.values())

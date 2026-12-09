@@ -41,7 +41,8 @@ def scorecard_doc(log: pd.DataFrame, observed: pd.Series, now: pd.Timestamp, day
         return {"by_h": [], "verify": []}
     stats = forecast_log.score_frame(log, observed)
     by_h = [{"h": int(h), "n": int(r["n"]), "mae": _num(r["mae"], 3), "bias": _num(r["bias"], 3), "cov80": _num(r["cov80"], 3),
-             "nwm_mae": _num(r["nwm_mae"], 3)} for h, r in stats.iterrows()]
+             "nwm_mae": _num(r["nwm_mae"], 3), "eve_mae": _num(r["eve_mae"], 3),
+             "eve_n": int(r["eve_n"]), "eve_issued_mae": _num(r["eve_issued_mae"], 3)} for h, r in stats.iterrows()]
     lg = log.copy()
     lg["date"] = pd.to_datetime(lg["date"])
     today = pd.Timestamp(now).tz_convert("UTC").tz_localize(None).normalize()

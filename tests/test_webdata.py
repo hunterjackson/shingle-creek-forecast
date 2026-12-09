@@ -53,6 +53,7 @@ def test_scorecard_doc_has_per_horizon_stats_and_recent_verification_rows(tmp_pa
 
     h1 = next(r for r in doc["by_h"] if r["h"] == 1)
     assert h1["n"] == 2 and h1["mae"] == pytest.approx(0.25) and h1["nwm_mae"] == pytest.approx(1.25)
+    assert h1["eve_mae"] is None  # no evening update logged
     assert len(doc["verify"]) == 4  # every logged forecast, obs null where not yet observed
     last = [r for r in doc["verify"] if r["date"] == "2024-10-12"][0]
     assert last == {"date": "2024-10-12", "issue_day": "2024-10-10", "h": 2, "p10": 57.5, "p50": 58.0, "p90": 58.5, "obs": 57.0, "nwm_p50": None}

@@ -409,7 +409,10 @@ function renderRecord(sc) {
   }
   const t = el("table", { class: "record-table" }, host);
   const hr = el("tr", {}, el("thead", {}, t));
-  for (const h of ["Days ahead", "Scored", "Average miss", "Inside likely range", "NWM average miss"]) el("th", { scope: "col" }, hr, h);
+  const eve = rows.some((r) => r.eve_mae !== null && r.eve_mae !== undefined);  // logged from the 8:30 pm EST run on
+  const cols = ["Days ahead", "Scored", "Average miss", "Inside likely range", "NWM average miss"];
+  if (eve) cols.push("Average miss after the 8:30 pm update");
+  for (const h of cols) el("th", { scope: "col" }, hr, h);
   const body = el("tbody", {}, t);
   for (const r of rows) {
     const tr = el("tr", {}, body);
@@ -418,6 +421,8 @@ function renderRecord(sc) {
     el("td", {}, tr, r.mae === null ? "—" : `${r.mae.toFixed(2)} ft`);
     el("td", {}, tr, r.cov80 === null ? "—" : `${Math.round(r.cov80 * 100)}%`);
     el("td", {}, tr, r.nwm_mae === null ? "—" : `${r.nwm_mae.toFixed(2)} ft`);
+    if (eve) el("td", {}, tr, r.eve_mae === null || r.eve_mae === undefined ? "—"
+      : `${r.eve_mae.toFixed(2)} ft (issued ${r.eve_issued_mae.toFixed(2)} ft on the same ${r.eve_n} days)`);
   }
 }
 

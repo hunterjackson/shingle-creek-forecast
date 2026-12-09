@@ -140,3 +140,28 @@ def test_forecast_doc_refuses_to_write_an_all_empty_forecast(world, tmp_path):
         pipeline.forecast_doc(art, h, raw, src, radar_cells=None, issue_day=issue, out_path=out,
                               current=(56.1, pd.Timestamp(issue) + pd.Timedelta(hours=36)))
     assert out.read_text() == "previous"
+
+
+def test_update_today_moves_later_days_from_the_issued_path_and_marks_them():
+    rows = [{"date": f"2024-10-{10 + i}", "p10": 55.0, "p50": 57.0 + 0.24 * i, "p90": 59.0 + 0.24 * i, "category": "normal"} for i in range(4)]
+    doc = {"issue_day": "2024-10-09", "forecast": rows}
+    t = pd.date_range("2024-10-10 00:00", "2024-10-11 12:00", freq="1h", tz="UTC")
+    hourly = pd.Series(56.0, index=t)
+    flat = {"b1": [0.0, 0.0], "b2": [0.0, 0.0], "shrink": [1.0, 1.0]}
+    nc = {"n": [9, 23], "a": [1.0, 0.0], "shrink": [1.0, 0.1],
+          "ahead": {"cut": [13, 35], "h": {2: {"b1": [0.0, 0.0], "b2": [1.0, 1.0], "shrink": [0.5, 0.5]}, 3: flat, 4: flat}}}
+
+    evening = pipeline.update_today(json.loads(json.dumps(doc)), nc, hourly, now=pd.Timestamp("2024-10-11 01:35", tz="UTC"))
+    night = pipeline.update_today(json.loads(json.dumps(doc)), nc, hourly, now=pd.Timestamp("2024-10-11 10:35", tz="UTC"))
+
+    d2 = evening["forecast"][1]
+    path = 57.0 + (24 + 0.5 - 17) / 24 * 0.24  # from the ISSUED day 1 and 2 values, not the updated day 1
+    assert d2["p50"] == pytest.approx(57.24 + 56.0 - path, abs=0.006)
+    assert d2["p90"] - d2["p10"] == pytest.approx(0.5 * 4.24, abs=0.011)
+    assert d2["updated"] == {"hours_seen": 20, "issued_p50": 57.24, "through": "2024-10-11T00:00:00+00:00"}
+    assert evening["forecast"][2] == doc["forecast"][2] and evening["forecast"][3] == doc["forecast"][3]  # zero coefficients
+    assert evening["forecast"][0]["updated"]["hours_seen"] == 20
+    assert night["forecast"][1]["updated"]["hours_seen"] == 29  # after midnight EST: day 2 is today
+    assert night["forecast"][0]["updated"]["hours_seen"] == 24
+    nc_old = {k: v for k, v in nc.items() if k != "ahead"}  # artifact trained before C: days 2-7 untouched
+    assert pipeline.update_today(json.loads(json.dumps(doc)), nc_old, hourly, now=pd.Timestamp("2024-10-11 01:35", tz="UTC"))["forecast"][1] == doc["forecast"][1]

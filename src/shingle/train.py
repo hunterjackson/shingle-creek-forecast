@@ -138,6 +138,8 @@ def train(
         _set_bands(model, preds_fc, d_fc, fc_idx)
         if 1 in horizons and (hist.get("iv") or {}).get("gauge") is not None:
             nc = nowcast.fit(preds_fc["h1"], hist["iv"]["gauge"]["stage_ft"], data["stage"])
+            if 2 in horizons:  # days 2-7 updated through the day (docs/day2_plan.md C)
+                nc["ahead"] = nowcast.fit_ahead(preds_fc, hist["iv"]["gauge"]["stage_ft"], data["stage"])
         learned = [h for h in horizons if h >= LEARNED_BANDS_FROM_H]
         scaled = [h for h in horizons if h >= LEARNED_BANDS_FROM_H or h <= WET_BANDS_MAX_H]
         pre = tr[tr < pd.Timestamp(fcst_start)]

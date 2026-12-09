@@ -83,21 +83,40 @@ def forecast_doc(art: train.Artifact, hist: dict, raw: pd.DataFrame, src: pd.Dat
     return output.write_json(out_path, fc, current_stage=current[0], current_time=current[1], issue_day=day, rain_mm=rain, meta=meta)
 
 
+def _mark(row: dict, lo: float, mid: float, hi: float, hours: int, through: pd.Timestamp) -> None:
+    row["updated"] = {"hours_seen": hours, "issued_p50": row["p50"], "through": through.tz_localize("UTC").isoformat()}
+    row.update(p10=round(lo, 2), p50=round(mid, 2), p90=round(hi, 2), category=output.flood_category(mid), p90_category=output.flood_category(hi))
+
+
+def _usable(seen: np.ndarray) -> bool:
+    return len(seen) > nowcast.ISSUE_HOURS and np.isnan(seen).sum() <= 2 and not np.isnan(seen[-3:]).all()
+
+
 def update_today(doc: dict, nc: dict | None, hourly: pd.Series, now: pd.Timestamp) -> dict:
-    """Day 1 updated from the target-day hours seen since issue (shingle.nowcast); the issued value is kept in
-    'updated'. No change at the issue run, without a fitted nowcast, or when recent hours are missing."""
+    """Forecast updated from the gauge hours seen since issue (shingle.nowcast): day 1 from the target-day hours,
+    days 2-7 (artifacts with nc["ahead"]) from the surprise against the issued day 1 and the issued path. The
+    issued value is kept in 'updated'. No change at the issue run, without a fitted nowcast, or when recent hours
+    are missing."""
     if not nc or not doc["forecast"]:
         return doc
-    seen = nowcast.seen_hours(hourly, pd.Timestamp(doc["issue_day"]), now)
-    if len(seen) <= nowcast.ISSUE_HOURS or np.isnan(seen).sum() > 2 or np.isnan(seen[-3:]).all():
-        return doc
-    d1 = doc["forecast"][0]
-    if d1.get("p50") is None:
-        return doc
-    lo, mid, hi = nowcast.apply(nc, d1["p10"], d1["p50"], d1["p90"], seen)
-    through = pd.Timestamp(doc["issue_day"]) + pd.Timedelta(days=1, hours=nowcast.FIRST + len(seen) - 1)
-    d1["updated"] = {"hours_seen": len(seen), "issued_p50": d1["p50"], "through": through.tz_localize("UTC").isoformat()}
-    d1.update(p10=round(lo, 2), p50=round(mid, 2), p90=round(hi, 2), category=output.flood_category(mid), p90_category=output.flood_category(hi))
+    issue = pd.Timestamp(doc["issue_day"])
+    start = issue + pd.Timedelta(days=1, hours=nowcast.FIRST)
+    rows = doc["forecast"]
+    p1, p2 = rows[0].get("p50"), rows[1].get("p50") if len(rows) > 1 else None  # issued values, before any update
+    na = nc.get("ahead")
+    if na and p1 is not None and p2 is not None:
+        seen = nowcast.seen_hours(hourly, issue, now, max_hours=max(na["cut"]) - nowcast.FIRST + 1)
+        if _usable(seen):
+            for r in rows[1:]:
+                h = (pd.Timestamp(r["date"]) - issue).days
+                new = nowcast.apply_ahead(na, h, r["p10"], r["p50"], r["p90"], p1, p2, seen) if r.get("p50") is not None else None
+                if new is not None:
+                    _mark(r, *new, len(seen), start + pd.Timedelta(hours=len(seen) - 1))
+    if "n" in nc and p1 is not None:
+        seen = nowcast.seen_hours(hourly, issue, now)
+        if _usable(seen):
+            d1 = rows[0]
+            _mark(d1, *nowcast.apply(nc, d1["p10"], d1["p50"], d1["p90"], seen), len(seen), start + pd.Timedelta(hours=len(seen) - 1))
     return doc
 
 
@@ -160,8 +179,9 @@ def predict_from_disk(data_dir: Path, model_path: Path, out_path: Path, update: 
     nwm_h1 = nwm_stage_h1(art.model.b.rating, issue, float(toho.iloc[-1]) if len(toho) else float("nan"))
     forecast_log.append(log_path, doc, nwm_h1)  # the log keeps the forecast as issued
     doc = update_today(doc, art.meta.get("nowcast"), iv["stage_ft"], pd.Timestamp.now(tz="UTC") if now is None else pd.Timestamp(now))
-    if "updated" in doc["forecast"][0]:
+    if any("updated" in r for r in doc["forecast"]):
         Path(out_path).write_text(json.dumps(doc, indent=2))
+        forecast_log.record_evening(log_path, doc)  # once, at the 8:30 pm EST run: the updates' own record
     return doc
 
 

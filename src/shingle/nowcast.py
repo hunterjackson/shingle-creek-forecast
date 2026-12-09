@@ -10,6 +10,14 @@ a_n and the band shrink factor (ratio of the 10-90 % residual spread to the froz
 training time on the forecast-mode out-of-fold day-1 forecasts. The issued band is scaled by the shrink factor,
 so it stays rain-aware. Out of fold: -12 % at 2:30 pm EST, -42 % at 5:30 pm, -74 % at 8:30 pm
 (experiments/improve/i2_report.txt). The logged (scored) forecast stays the issued one.
+
+Days 2-7 (docs/day2_plan.md C): at a rerun whose latest complete hour is C (hours after 00Z of t+1), the issued
+day-h forecast moves by b1 * f1 + b2 * f2, where
+    f1 = (n1 * day-1 mean so far + (24 - n1) * latest) / 24 - issued day 1     (n1 = day-1 hours seen, at most 24)
+    f2 = latest - issued path at that hour (straight line between the issued day-1 and day-2 values, which sit at
+         the middle of their days)
+b1, b2 and a band shrink factor per day h and C are fitted on the forecast-mode out-of-fold forecasts; where the
+update does not beat the frozen forecast out of fold (leave one year out), they are 0 / 0 / 1 and nothing moves.
 """
 
 from __future__ import annotations
@@ -19,16 +27,25 @@ import pandas as pd
 
 FIRST, ISSUE_HOURS = 5, 8  # target day starts 05Z (midnight EST); 8 hours are in at issue
 NS = tuple(range(ISSUE_HOURS + 1, 24))
+# latest complete hour C of the reruns after issue: 15 (16:30Z) .. 33 (10:30Z next day), with slack for late runs
+CUTS_AHEAD = tuple(range(FIRST + ISSUE_HOURS, 36))
+DAY1_MID = FIRST + 12  # the issued day-1 value sits at the middle of day 1 (17Z)
+MIN_ROWS = 100
 
 
-def hours_table(hourly: pd.Series) -> pd.DataFrame:
-    """Columns k = 5..28: the hourly value labelled k hours after 00Z of t+1, rows labelled by issue day t."""
+def hours_wide(hourly: pd.Series, kmax: int) -> pd.DataFrame:
+    """Columns k = 5..kmax: the hourly value labelled k hours after 00Z of t+1, rows labelled by issue day t."""
     s = hourly.dropna()
     s.index = s.index.tz_convert("UTC").tz_localize(None)
     s = s.resample("1h").mean()
     days = pd.date_range(s.index.min().normalize(), s.index.max().normalize(), name="date")
     return pd.DataFrame({k: pd.Series(s.reindex(days + pd.Timedelta(hours=k)).to_numpy(), index=days - pd.Timedelta(days=1))
-                         for k in range(FIRST, FIRST + 24)})
+                         for k in range(FIRST, kmax + 1)})
+
+
+def hours_table(hourly: pd.Series) -> pd.DataFrame:
+    """Columns k = 5..28: the target day's hours (see hours_wide)."""
+    return hours_wide(hourly, FIRST + 23)
 
 
 def _parts(seen: np.ndarray):
@@ -80,14 +97,89 @@ def fit(p50: pd.Series, hourly: pd.Series, stage: pd.Series, ns=NS) -> dict:
     return out
 
 
-def seen_hours(hourly: pd.Series, issue_day: pd.Timestamp, now: pd.Timestamp) -> np.ndarray:
-    """Hourly values of the target day (05Z of issue_day+1 on) for the hours complete at `now` (NaN where missing)."""
+def seen_hours(hourly: pd.Series, issue_day: pd.Timestamp, now: pd.Timestamp, max_hours: int = 24) -> np.ndarray:
+    """Hourly values from 05Z of issue_day+1 (the target day's start) for the hours complete at `now`, at most
+    max_hours of them (24 = the target day only); NaN where missing."""
     s = hourly.copy()
     s.index = s.index.tz_convert("UTC").tz_localize(None)
     s = s.resample("1h").mean()
     start = pd.Timestamp(issue_day).normalize() + pd.Timedelta(days=1, hours=FIRST)
     now = pd.Timestamp(now).tz_convert("UTC").tz_localize(None)
-    end = min(now.floor("1h") - pd.Timedelta(hours=1), start + pd.Timedelta(hours=23))
+    end = min(now.floor("1h") - pd.Timedelta(hours=1), start + pd.Timedelta(hours=max_hours - 1))
     if end < start:
         return np.array([])
     return s.reindex(pd.date_range(start, end, freq="1h")).to_numpy()
+
+
+def _surprises(g: pd.DataFrame, p1: pd.Series, p2: pd.Series) -> tuple[pd.Series, pd.Series]:
+    """f1, f2 (module docstring) for hours frame g (columns 5..C, rows issue days) and the issued day-1/2 values."""
+    C = FIRST + g.shape[1] - 1
+    d1 = g.iloc[:, :24]
+    n1 = d1.shape[1]
+    last = g.ffill(axis=1).iloc[:, -1]
+    f1 = (n1 * d1.mean(axis=1) + (24 - n1) * last) / 24 - p1
+    f2 = last - (p1 + (C + 0.5 - DAY1_MID) / 24 * (p2 - p1))
+    return f1, f2
+
+
+def _spread(r) -> float:
+    r = np.asarray(r, float)
+    return float(np.quantile(r, 0.9) - np.quantile(r, 0.1))
+
+
+def _fit_one(X: np.ndarray, e: np.ndarray, years: np.ndarray) -> tuple[float, float, float]:
+    """(b1, b2, shrink): least squares (no intercept), kept only if it beats the frozen forecast leaving one year out."""
+    if len(e) < MIN_ROWS or len(set(years)) < 2:
+        return 0.0, 0.0, 1.0
+    fix = np.zeros(len(e))
+    for y in set(years):
+        te = years == y
+        b, *_ = np.linalg.lstsq(X[~te], e[~te], rcond=None)
+        fix[te] = X[te] @ b
+    if np.abs(e - fix).mean() >= np.abs(e).mean():
+        return 0.0, 0.0, 1.0
+    b, *_ = np.linalg.lstsq(X, e, rcond=None)
+    return float(b[0]), float(b[1]), min(1.0, _spread(e - fix) / _spread(e))
+
+
+def fit_ahead(preds: pd.DataFrame, hourly: pd.Series, stage: pd.Series, hs=None, cuts=CUTS_AHEAD) -> dict:
+    """{"cut": [C...], "h": {h: {"b1": [...], "b2": [...], "shrink": [...]}}} from frozen forecasts preds (columns
+    h1..hK, issue-day index), the hourly record and the daily stage."""
+    hs = list(hs) if hs is not None else sorted(int(c[1:]) for c in preds.columns if c != "h1")
+    cuts = list(cuts)
+    G = hours_wide(hourly, max(cuts))
+    base = preds.dropna(subset=["h1", "h2"]).index.intersection(G.index)
+    out = {"cut": cuts, "h": {h: {"b1": [], "b2": [], "shrink": []} for h in hs}}
+    for C in cuts:
+        g = G.loc[base, list(range(FIRST, C + 1))]
+        n = g.shape[1]
+        ok = g.notna().sum(axis=1).ge(n - 2) & g.iloc[:, -3:].notna().any(axis=1)
+        ix = base[ok.to_numpy()]
+        f1, f2 = _surprises(g.loc[ix], preds.loc[ix, "h1"], preds.loc[ix, "h2"])
+        X = np.c_[f1.to_numpy(), f2.to_numpy()]
+        for h in hs:
+            e = (stage.shift(-h).reindex(ix) - preds.loc[ix, f"h{h}"]).to_numpy()
+            m = np.isfinite(e) & np.isfinite(X).all(axis=1)
+            b1, b2, k = _fit_one(X[m], e[m], ix[m].year.to_numpy())
+            out["h"][h]["b1"].append(b1)
+            out["h"][h]["b2"].append(b2)
+            out["h"][h]["shrink"].append(k)
+    return out
+
+
+def apply_ahead(na: dict, h: int, p10: float, p50: float, p90: float, p1: float, p2: float, seen) -> tuple[float, float, float] | None:
+    """Updated (p10, p50, p90) for day h >= 2 from the hours seen since 05Z of t+1 and the issued day-1/2 values;
+    None at the issue run, for a day without coefficients, or where the fit left the forecast alone."""
+    seen = np.asarray(seen, float)
+    if len(seen) <= ISSUE_HOURS or h not in na["h"] or np.isnan(seen).all():
+        return None
+    C = FIRST + len(seen) - 1
+    co = na["h"][h]
+    b1, b2, k = (float(np.interp(C, na["cut"], co[key])) for key in ("b1", "b2", "shrink"))
+    if b1 == 0.0 and b2 == 0.0:
+        return None
+    f1, f2 = _surprises(pd.DataFrame([seen]), pd.Series([p1]), pd.Series([p2]))
+    est = p50 + b1 * float(f1.iloc[0]) + b2 * float(f2.iloc[0])
+    if not np.isfinite(est):
+        return None
+    return est + k * (p10 - p50), est, est + k * (p90 - p50)
