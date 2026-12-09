@@ -58,4 +58,4 @@ def build_model(horizons=HORIZONS, future_rain: bool = True, cell: str = config.
         rating_opts=RATING_OPTS,
     )
     day1 = anchor.MorningAnchor(fs["stage"] + AM_STAGE + DAY1_EXTRA, lgbm_params=LGBM_PARAMS) if 1 in hs else None
-    return blend.Blend(a, b, weights=0.5, horizons=hs, day1=day1)
+    return blend.Blend(a, b, weights=0.5, horizons=hs, anchors={1: (day1, 1.0)} if day1 is not None else None)
